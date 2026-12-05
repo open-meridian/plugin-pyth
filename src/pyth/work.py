@@ -19,8 +19,13 @@ is the data role's class (open-meridian 0.35): its acts are made on itself.
   (`feed_of`): by Pyth's feed ID under `pyth_feed_id` where the record
   carries it, else by its code -- a symbol, a ticker or an ISO 4217 code --
   as Pyth's base, priced in the record's currency (a currency's or a
-  metal's own record, in US dollars); a subject matched to none is declined
-  `not_covered`. The latest is read from Hermes, a business date at the end
+  metal's own record, in US dollars); where a listed equity's code meets
+  both its `Equity.US` feed and an `Equity.Index` one, the `Equity.US` feed.
+  A match is kept; a miss is asked again on the next want. A subject
+  matched to none is declined `not_covered`, and the log says why: no
+  record, a record naming no feed, several feeds, or a record this plugin
+  may not read; a matched feed Hermes answers nothing for is said too.
+  The latest is read from Hermes, a business date at the end
   of its UTC day, a valid time at that second; each is recorded as Pyth's
   composite `mid` with its confidence interval (prices.py). A want of a
   kind but `mid` is declined `not_covered`. A standing want is kept current
@@ -89,6 +94,11 @@ NS = 1_000_000_000
 PRICE_KEYS = tuple(PRICE_FAMILIES.values())
 #: The identifier schemes a record's code is read from, to meet Pyth's base.
 CODES = ("symbol", "ticker", "iso4217")
+#: Pyth's prefix for a listed equity's index-style feed, which it lists
+#: beside the equity's own `Equity.US` feed (`Equity.Index.AAPL/USD`).
+EQUITY_INDEX = "Equity.Index."
+#: Why a subject's record could not be read.
+NOT_READ = "its record could not be read (this plugin is not granted instrument reads)"
 
 #: Why each dataset not presented declines its wants.
 WAITING = {TREASURY_PRICES: prices.WHY_TREASURIES_WAIT}
@@ -115,7 +125,7 @@ class Work(data.Role):
     #: The par yield curve's record, once resolved; empty before, or missed.
     curve_record: str = ""
     #: The feed each subject of a price family was matched to, by (key,
-    #: subject); empty where it matched none.
+    #: subject): a match alone, so a miss is asked again.
     feeds_of: dict[tuple[str, str], str] = field(default_factory=dict)
     reads_instruments: bool = True
     said_waiting: set[str] = field(default_factory=set)
@@ -195,26 +205,32 @@ class Work(data.Role):
         tokens = {f.base.upper() for f in self.catalogue.of(CRYPTO)}
         return [f for f in self.catalogue.of(key) if prices.quoted_in_a_currency(f, tokens)]
 
-    async def feed_of(self, key: str, subject: str) -> PythFeed | None:
-        """The feed of the family `key` a subject's record is, or None: by
-        Pyth's feed ID where the record carries it, else by its code as
-        Pyth's base, in the record's currency -- US dollars for a currency's
-        or a metal's own record, or one stating none. Asked once."""
-        if (key, subject) in self.feeds_of:
-            return self.catalogue.by_id(self.feeds_of[(key, subject)])
+    async def feed_of(self, key: str, subject: str) -> tuple[PythFeed | None, str]:
+        """The feed of the family `key` a subject's record is, or None with
+        why: by Pyth's feed ID where the record carries it, else by its code
+        as Pyth's base, in the record's currency -- US dollars for a
+        currency's or a metal's own record, or one stating none. A match is
+        kept; a miss is asked again on the next want."""
+        kept = self.feeds_of.get((key, subject), "")
+        feed = self.catalogue.by_id(kept) if kept else None
+        if feed is not None:
+            return feed, ""
         if not self.reads_instruments:
-            return None
+            return None, NOT_READ
         try:
             found = await self.resolve_instrument(instrument_id=subject, as_of_ns=self.clock_ns())
         except NotGranted:
             log.warning("this data plugin may not read an instrument's record")
             self.reads_instruments = False
-            return None
-        feed = self._matched(key, found.instrument) if found.found else None
-        self.feeds_of[(key, subject)] = feed.feed_id if feed is not None else ""
-        return feed
+            return None, NOT_READ
+        if not found.found:
+            return None, "no record"
+        feed, why = self._matched(key, found.instrument)
+        if feed is not None:
+            self.feeds_of[(key, subject)] = feed.feed_id
+        return feed, why
 
-    def _matched(self, key: str, record: Any) -> PythFeed | None:
+    def _matched(self, key: str, record: Any) -> tuple[PythFeed | None, str]:
         feeds = self.priced_feeds(key)
         named = {
             i.value.strip().lower().removeprefix("0x")
@@ -223,12 +239,19 @@ class Work(data.Role):
         }
         by_id = next((f for f in feeds if f.feed_id in named), None)
         if by_id is not None:
-            return by_id
+            return by_id, ""
         codes = {i.value.strip().upper() for i in record.identifiers if i.scheme in CODES}
         own = any(i.scheme == "iso4217" for i in record.identifiers)
         currency = "USD" if own or not record.currency else record.currency.upper()
         matched = [f for f in feeds if f.base.upper() in codes and f.quote.upper() == currency]
-        return matched[0] if len(matched) == 1 else None
+        if len(matched) > 1:
+            matched = [f for f in matched if not f.symbol.startswith(EQUITY_INDEX)] or matched
+        if len(matched) == 1:
+            return matched[0], ""
+        if matched:
+            return None, f"several feeds ({', '.join(f.symbol for f in matched)})"
+        said = ", ".join(sorted(codes)) or "none"
+        return None, f"its record names no feed (codes {said}, currency {currency})"
 
     # ── Wants ───────────────────────────────────────────────────────────
 
@@ -324,9 +347,10 @@ class Work(data.Role):
         matched: dict[str, PythFeed] = {}
         declined: dict[str, str] = {}
         for subject in subjects:
-            feed = await self.feed_of(key, subject)
+            feed, why = await self.feed_of(key, subject)
             if feed is None:
                 declined[subject] = "not_covered"
+                log.info("want %s of %s: %s not covered: %s", want.want_id, key, subject, why)
             else:
                 matched[subject] = feed
         if not matched:
@@ -344,7 +368,16 @@ class Work(data.Role):
         for subject, feed in matched.items():
             got = stated.get(feed.feed_id)
             if got is None:
-                declined[subject] = "beyond_history" if moment is not None else "source_silent"
+                reason = "beyond_history" if moment is not None else "source_silent"
+                declined[subject] = reason
+                log.info(
+                    "want %s of %s: %s %s: Hermes answered nothing for %s",
+                    want.want_id,
+                    key,
+                    subject,
+                    reason.replace("_", " "),
+                    feed.symbol,
+                )
                 continue
             rows.append(self._price_row(key, subject, feed, *got))
         if rows:

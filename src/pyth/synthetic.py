@@ -5,7 +5,9 @@ runs, and is tested, with no Pyth API key and nothing called.
   `/v2/price_feeds` on 2026-10-30 (no key asked), the array cut to the
   feeds below: a few of each family, every constant-maturity par yield and
   its discount factor, two on-the-run Treasuries, SOFR, and two kinds no
-  dataset holds. Each entry is as Pyth sent it.
+  dataset holds; and, as answered on 2026-12-05, `Equity.Index.AAPL/USD`
+  (beside `Equity.US.AAPL/USD`) and `Equity.US.TQQQ/USD`. Each entry is as
+  Pyth sent it.
 - `synthetic/updates.json`: a made-up latest update for each of those feeds,
   in Hermes' documented shape (`price`, `conf`, `expo`, `publish_time`) --
   never Pyth's prices. A price at a past moment is the same values,

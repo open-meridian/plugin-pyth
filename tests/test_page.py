@@ -51,7 +51,7 @@ def test_connection_says_how_hermes_is_reached(client: PageClient) -> None:
     assert text.index("<h2>Key</h2>") < text.index("<h2>Limits and use</h2>")
     assert text.index('<th scope="row">Catalogue</th>') < text.index("<h2>Stream</h2>")
     assert "Sample data" in text and "Pyth API key: not set" in text
-    assert "21 feeds in its datasets, 10 in none" in text
+    assert "23 feeds in its datasets, 10 in none" in text
 
 
 def test_datasets_say_which_record_and_which_wait(client: PageClient) -> None:

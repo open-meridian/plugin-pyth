@@ -17,7 +17,7 @@ One dataset per family Pyth publishes:
 |---|---|---|
 | `crypto` | Crypto assets' prices, such as BTC in USD | Records |
 | `fx` | Currencies' prices, such as EUR in USD | Records |
-| `equity` | US equities' prices, such as AAPL in USD | Records |
+| `equity` | US equities' prices, such as AAPL in USD; where Pyth also lists the equity under `Equity.Index`, its `Equity.US` feed | Records |
 | `metal` | Metals' prices, such as XAU in USD | Records |
 | `commodities` | Commodities' prices | Records |
 | `rates` | Pyth's US Treasury constant-maturity par yields, 2 to 30 years | Records |

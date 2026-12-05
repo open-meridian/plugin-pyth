@@ -65,7 +65,7 @@ def test_a_refusal_is_said_without_the_key(tmp_path: Path) -> None:
 def test_the_catalogue_is_sorted_into_the_datasets() -> None:
     catalogue = Catalogue(read_catalogue(Synthetic().catalogue))
     assert catalogue.counts() == {
-        "crypto": 4, "fx": 2, "equity": 2, "metal": 1, "commodities": 1, "rates": 7,
+        "crypto": 4, "fx": 2, "equity": 4, "metal": 1, "commodities": 1, "rates": 7,
         "treasury_prices": 4, "": 10,
     }  # fmt: skip
     tenors = sorted((f.tenor for f in catalogue.of("rates")), key=lambda t: int(t[:-1]))
