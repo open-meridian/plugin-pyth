@@ -141,7 +141,7 @@ def run():
 
     # 2. Sample data: the catalogue read, the curve's record resolved.
     runner("settings", "sample_data=true")
-    runner("page", "--level", "admin", "/", "--until", "21 feeds in its datasets", "--seconds", "120")
+    runner("page", "--level", "admin", "/", "--until", "23 feeds in its datasets", "--seconds", "120")
 
     # 3. Parity through the deployment's MCP, and core's view of the catalogue.
     runner("grant", "--level", "admin")
