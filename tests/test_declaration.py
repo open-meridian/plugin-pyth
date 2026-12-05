@@ -57,7 +57,9 @@ def test_each_dataset_describes_pyths_terms_and_how_a_gap_is_recovered() -> None
 def test_the_key_is_a_secret_setting() -> None:
     assert DECLARATION.secret_settings == ["api_key"]
     declared = {s.name: s for s in DECLARATION.settings}
-    assert declared["api_key"].secret and not declared["api_key"].required
+    # Hermes asks for the key on every price: a required secret, so setup names
+    # it while it is missing. Sample data runs without it.
+    assert declared["api_key"].secret and declared["api_key"].required
     assert declared["sample_data"].developer
     assert [s.name for s in DECLARATION.settings] == ["api_key", "sample_data"]
 
