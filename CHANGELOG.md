@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.2
+
+### Changed
+
+- The Pyth API key is a required setting, so setup asks for it and names it missing until it is set.
+
+### Fixed
+
+- Each declined subject is logged with why: no record, no feed, several feeds, or no grant.
+- A listed equity Pyth also lists under `Equity.Index` matches its `Equity.US` feed.
+- A subject not matched once is matched again on the next want.
+
 ## 0.3.1
 
 SDK 0.37.0: waits for a lost sidecar.

@@ -4,18 +4,33 @@ declined while they wait, and the stream kept and paced."""
 
 from __future__ import annotations
 
+import logging
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from meridian.operations import as_decimal
 from meridian.plugin.v1 import operations_pb2 as ops
 from meridian.receive import Heard
 
 from pyth.hermes import read_updates
 from pyth.synthetic import Synthetic
-from pyth.work import PACE_SECONDS
+from pyth.work import NOT_READ, PACE_SECONDS
 
-from conftest import AAPL, BRENT, BTC, EUR, PAR, Clock, Sample, ids_of, lake, want, work
+from conftest import (
+    AAPL,
+    BRENT,
+    BTC,
+    EUR,
+    PAR,
+    TQQQ,
+    Clock,
+    Sample,
+    ids_of,
+    lake,
+    want,
+    work,
+)
 
 PRICE = "meridian.v1.Price"
 
@@ -111,6 +126,100 @@ async def test_a_price_not_matched_or_not_mid_is_not_covered(tmp_path: Path) -> 
     declined = held.on("DeclineWant")
     assert [d.reason for d in declined] == [ops.UNANSWERED_REASON_NOT_COVERED] * 2
     assert not held.on("RecordPrices")
+
+
+async def test_the_deployments_records_call_hermes_for_their_feeds(tmp_path: Path) -> None:
+    """The euro and a fund as a deployment holds them -- the euro by its ISO
+    4217 code alone, in euros; the fund by its FIGIs and two brokers'
+    symbols, in US dollars -- each asks Hermes for its feed and records a
+    price."""
+    sample = Sample()
+    held = lake()
+    done = work(tmp_path, held, sample)
+    await done.on_observations_wanted(want("w-fx", [EUR], key="fx", data_type=PRICE))
+    await done.on_observations_wanted(want("w-eq", [TQQQ], key="equity", data_type=PRICE))
+    asked = " ".join(sample.requests)
+    for symbol in ("FX.EUR/USD", "Equity.US.TQQQ/USD"):
+        (feed_id,) = ids_of(symbol)
+        assert f"ids%5B%5D={feed_id}" in asked or f"ids[]={feed_id}" in asked, symbol
+    stated = {p.meta.subjects[0].entity_id for b in held.on("RecordPrices") for p in b.prices}
+    assert stated == {EUR, TQQQ}
+    assert not held.on("DeclineWant")
+
+
+async def test_an_equity_pyth_also_lists_as_an_index_takes_its_us_feed(tmp_path: Path) -> None:
+    """Pyth lists Apple as `Equity.US.AAPL/USD` and `Equity.Index.AAPL/USD`:
+    the US feed is the one matched."""
+    assert ids_of("Equity.US.AAPL/USD") and ids_of("Equity.Index.AAPL/USD")
+    held = lake()
+    done = work(tmp_path, held)
+    await done.on_observations_wanted(want("w-1", [AAPL], key="equity", data_type=PRICE))
+    [price] = [p for b in held.on("RecordPrices") for p in b.prices]
+    assert as_decimal(price.price.amount) == Decimal("231.04500")
+    assert not held.on("DeclineWant")
+
+
+async def test_each_declined_subject_is_logged_with_why(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One INFO line per subject declined, naming it and why: no record, a
+    record naming no feed, several feeds, or a record it may not read."""
+    held = lake()
+    both = held.instruments.hold(
+        "INS-BOTH",
+        ops.Identifier(scheme="symbol", value="AAPL", source="a-custodian"),
+        ops.Identifier(scheme="symbol", value="TQQQ", source="a-custodian"),
+    )
+    done = work(tmp_path, held)
+    caplog.set_level(logging.INFO, logger="pyth.work")
+    subjects = ["INS-NONE", BTC, both]
+    await done.on_observations_wanted(want("w-1", subjects, key="equity", data_type=PRICE))
+    said = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    declines = [line for line in said if " not covered: " in line]
+    assert len(declines) == 3, said
+    none, btc, several = declines
+    assert none == "want w-1 of equity: INS-NONE not covered: no record"
+    assert btc.startswith(f"want w-1 of equity: {BTC} not covered: its record names no feed")
+    assert "BTC" in btc and "USD" in btc
+    assert several.startswith(f"want w-1 of equity: {both} not covered: several feeds")
+    assert "Equity.US.AAPL/USD" in several and "Equity.US.TQQQ/USD" in several
+    caplog.clear()
+    done.reads_instruments = False
+    await done.on_observations_wanted(want("w-2", [AAPL], key="equity", data_type=PRICE))
+    said = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert said == [f"want w-2 of equity: {AAPL} not covered: {NOT_READ}"]
+
+
+async def test_a_matched_feed_hermes_answers_nothing_for_is_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (btc_feed,) = ids_of("Crypto.BTC/USD")
+    held = lake()
+    done = work(tmp_path, held, Sample(leave_out=(btc_feed,)))
+    caplog.set_level(logging.INFO, logger="pyth.work")
+    await done.on_observations_wanted(want("w-1", [BTC], key="crypto", data_type=PRICE))
+    [declined] = held.on("DeclineWant")
+    assert declined.reason == ops.UNANSWERED_REASON_SOURCE_SILENT
+    said = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert (
+        f"want w-1 of crypto: {BTC} source silent: Hermes answered nothing for Crypto.BTC/USD"
+        in said
+    )
+
+
+async def test_a_subject_not_matched_once_is_matched_on_the_next_want(tmp_path: Path) -> None:
+    """A resolve that missed once is asked again on the next want: only a
+    match is kept."""
+    held = lake()
+    done = work(tmp_path, held)
+    await done.on_observations_wanted(want("w-1", ["INS-LATE"], key="equity", data_type=PRICE))
+    assert [d.reason for d in held.on("DeclineWant")] == [ops.UNANSWERED_REASON_NOT_COVERED]
+    held.instruments.hold(
+        "INS-LATE", ops.Identifier(scheme="symbol", value="AAPL", source="a-custodian")
+    )
+    await done.on_observations_wanted(want("w-2", ["INS-LATE"], key="equity", data_type=PRICE))
+    [batch] = held.on("RecordPrices")
+    assert batch.want_id == "w-2"
 
 
 async def test_a_crypto_feed_quoted_in_a_token_is_not_served(tmp_path: Path) -> None:

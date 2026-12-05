@@ -52,8 +52,9 @@ again whole; `treasury_prices` is `none` -- it records nothing until v29's
 key), a month by default.
 
 **Settings**, in the data role's order: no environment (Hermes has one), the
-credential -- the deployment's Pyth API key, secret, which every price asks
-for since 26 August 2026 -- and sample data, a developer's.
+credential -- the deployment's Pyth API key, a required secret, which every
+price asks for since 26 August 2026 -- and sample data, a developer's, which
+runs without it.
 """
 
 from __future__ import annotations
@@ -116,6 +117,7 @@ class Config:
 
     api_key: str = meridian.setting(
         "Pyth API key",
+        required=True,
         secret=True,
         description=(
             "The deployment's Pyth API key, from its Pyth Terminal account. Hermes asks for "
@@ -127,8 +129,8 @@ class Config:
     sample_data: bool = meridian.sample_data(
         description=(
             "Answer from Pyth's feed catalogue and made-up prices in Hermes' shape, committed "
-            "with the plugin, instead of calling Hermes. No key needed. Development "
-            "deployments only."
+            "with the plugin, instead of calling Hermes. Runs without the API key. "
+            "Development deployments only."
         )
     )
 

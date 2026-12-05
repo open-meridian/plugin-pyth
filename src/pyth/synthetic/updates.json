@@ -173,6 +173,18 @@
    "expo": -8,
    "price": "251234567890",
    "publish_time": 1793386800
+  },
+  "aaba35e6f33fb973bb2201d48a79ae24795affa6ba8bd50a93dcaf7da0030f36": {
+   "conf": "9000",
+   "expo": -5,
+   "price": "23300000",
+   "publish_time": 1793386800
+  },
+  "5aa9f82dc2e0f5f8271fd163e980010101517da59f4b72b71c7056a5950b2f9d": {
+   "conf": "4100",
+   "expo": -5,
+   "price": "7512345",
+   "publish_time": 1793386800
   }
  },
  "note": "Made-up values in Hermes' documented shape, never Pyth's prices: sample data.",

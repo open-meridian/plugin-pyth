@@ -18,14 +18,16 @@ and Connection says so.
 ## Launching it
 
 1. Launch the plugin and approve its one role, `data` (a data plugin).
-2. In the dashboard's Settings form, enter the **Pyth API key**. It is a
-   secret setting: no page, tool or log shows it, and the plugin sends it
-   to Hermes alone.
+2. In the dashboard's Settings form, enter the **Pyth API key**, required.
+   Until it is set the plugin's status names it missing. It is a secret
+   setting: no page, tool or log shows it, and the plugin sends it to
+   Hermes alone.
 3. Its other settings: **Raw responses window** and **past the window**
    (the SDK's), how long Hermes' answers are kept in the plugin's storage, a
    month by default; and **Sample data**, on a deployment installed for
    development only: Pyth's feed catalogue and made-up prices in Hermes'
-   shape, committed with the plugin, in place of Hermes. No key needed.
+   shape, committed with the plugin, in place of Hermes. Runs without the
+   key.
 
 ## Its datasets
 

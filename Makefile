@@ -132,7 +132,7 @@ image:
 	@[ "$$(docker inspect -f '{{.Config.User}}' $(IMAGE))" = "65532" ] \
 		|| { echo "image FAILED: it does not run as 65532" >&2; exit 1; }
 	@docker run --rm --entrypoint python $(IMAGE) -c \
-		"import meridian, pyth.__main__, pyth.page; from pyth.synthetic import Synthetic; assert len(Synthetic().latest) == 29" \
+		"import meridian, pyth.__main__, pyth.page; from pyth.synthetic import Synthetic; assert len(Synthetic().latest) == 31" \
 		|| { echo "image FAILED: it does not import the SDK, itself and its sample data" >&2; exit 1; }
 	@[ "$$(docker run --rm --entrypoint sh $(IMAGE) -c 'ls -A /plugin')" = "docs" ] \
 		|| { echo "image FAILED: /plugin holds files beyond docs/; only the installed package and its documentation belong" >&2; exit 1; }

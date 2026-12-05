@@ -28,13 +28,32 @@ AT = datetime(2026, 10, 30, 19, 0, tzinfo=UTC)
 #: The par yield curve's record, as the platform seeds it.
 PAR = "INS-UST-PAR"
 #: Records of what Pyth prices (0.2.0): Bitcoin by a custodian's symbol, the
-#: euro by its ISO 4217 code, Apple by another source's symbol and a CUSIP,
-#: and Brent's index by Pyth's own feed ID.
+#: euro by its ISO 4217 code alone in its own currency, as a deployment holds
+#: it, Apple by another source's symbol and a CUSIP, and Brent's index by
+#: Pyth's own feed ID.
 BTC = "INS-BTC"
 EUR = "INS-EUR"
 AAPL = "INS-AAPL"
 BRENT = "INS-BRENT"
 BRENT_FEED = "f33ce961935076ef4dc98be75cf2126046eac1bffdcd7a0fa05ccf18b746fda6"
+#: A fund as a deployment holds it, brought in from two brokers: its FIGIs
+#: and each broker's symbol, in US dollars.
+TQQQ = "INS-TQQQ"
+
+
+class Records(Instruments):
+    """The SDK's stand-in instrument store, each record also in its
+    currency, as the deployment's records state one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.currencies: dict[str, str] = {}
+
+    def read(self, params: Any) -> Any:
+        answered = super().read(params)
+        if answered.found:
+            answered.instrument.currency = self.currencies.get(params.instrument_id, "")
+        return answered
 
 
 def held(store: Instruments) -> Instruments:
@@ -51,6 +70,16 @@ def held(store: Instruments) -> Instruments:
     )
     store.hold(EUR, ops.Identifier(scheme="iso4217", value="EUR"))
     store.hold(
+        TQQQ,
+        ops.Identifier(scheme="figi", value="BBG000QBB0J3"),
+        ops.Identifier(scheme="share_class_figi", value="BBG001T6S396"),
+        ops.Identifier(scheme="symbol", value="TQQQ", source="snaptrade"),
+        ops.Identifier(scheme="symbol", value="TQQQ", source="alpaca"),
+        asset_class=ops.ASSET_CLASS_FUND,
+    )
+    if isinstance(store, Records):
+        store.currencies.update({EUR: "EUR", TQQQ: "USD"})
+    store.hold(
         AAPL,
         ops.Identifier(scheme="symbol", value="AAPL", source="a-custodian"),
         ops.Identifier(scheme="cusip", value="037833100"),
@@ -62,14 +91,14 @@ def held(store: Instruments) -> Instruments:
 
 def answering(recorder: Recorder) -> Recorder:
     """A suite recorder answering resolves from the curve's record."""
-    held(Instruments().answering(recorder))
+    held(Records().answering(recorder))
     return recorder
 
 
 def lake() -> Lake:
     """The lake as a test stands it in, holding the curve's record."""
     made = Lake(INSTANCE)
-    held(made.instruments)
+    made.instruments = held(Records().answering(made))
     return made
 
 
