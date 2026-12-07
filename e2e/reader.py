@@ -83,7 +83,7 @@ class Reader:
 
     async def curve(self, query):
         one = lambda name: query.get(name, [""])[0]  # noqa: E731
-        sources = SourceChoice(named=[one("dataset")]) if one("dataset") else None
+        sources = SourceChoice(named_datasets=[one("dataset")]) if one("dataset") else None
         read = await rates.read_curve(self.reporting, one("subject"), one("date"), sources=sources)
         # What the lake left unanswered, asked once more for it alone.
         answer = await self.reporting.list_rates(
@@ -102,7 +102,7 @@ class Reader:
         one = lambda name: query.get(name, [""])[0]  # noqa: E731
         answer = await self.reporting.list_prices(
             subjects=[meridian.SubjectRef(entity_id=one("subject"))],
-            sources=SourceChoice(named=[one("dataset")]))
+            sources=SourceChoice(named_datasets=[one("dataset")]))
         return {
             "prices": len(answer.prices),
             "rows": [price_json(p) for p in answer.prices],
