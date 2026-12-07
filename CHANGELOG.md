@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.3.2
+## 0.4.0
 
 ### Changed
 
+- SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.
 - The Pyth API key is a required setting, so setup asks for it and names it missing until it is set.
 
 ### Fixed
