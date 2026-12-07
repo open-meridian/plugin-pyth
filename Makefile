@@ -38,7 +38,6 @@ CLI_CONTEXT := $(if $(MERIDIAN_BIN),--build-context cli=$(MERIDIAN_BIN),)
 # commit, when this plugin chooses. `make e2e RUNTIME_IMAGE=...:latest
 # HARNESS_IMAGE=...:latest` tries a newer core; e2e-latest.yaml does that
 # weekly.
-# Core 1ae36f0 (merged as 3f99222), contract v29, as published with chart 0.1.339.
 # Its harness holds the platform's seeded referential records, matched by
 # symbol and administrator: the US par yield curve among them.
 # Core 31c7ce7 (merged as 6a2f4f53), contract v31, as published with chart 0.1.804.
